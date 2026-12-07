@@ -1,0 +1,79 @@
+name: Check stars
+
+# Checks that every repository added in a PR has more than 100 stars.
+# Uses pull_request_target so it can comment on PRs from forks. It never
+# checks out or runs PR code: it only reads the diff through the API.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+    paths:
+      - README.md
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  stars:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const MIN_STARS = 100;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+              per_page: 100,
+            });
+            const readme = files.find((f) => f.filename === 'README.md');
+            const patch = (readme && readme.patch) || '';
+
+            // Bold project links on added lines: - **[name](https://github.com/owner/repo)**
+            const repos = new Set();
+            for (const line of patch.split('\n')) {
+              if (!line.startsWith('+') || line.startsWith('+++')) continue;
+              const m = line.match(/^\+\s*-\s*\*\*\[[^\]]+\]\(https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)\/?\)\*\*/);
+              if (m) repos.add(`${m[1]}/${m[2]}`);
+            }
+
+            if (repos.size === 0) {
+              core.info('No new projects found in the diff.');
+              return;
+            }
+
+            const rows = [];
+            let failed = false;
+            for (const full of repos) {
+              const [owner, repo] = full.split('/');
+              try {
+                const { data } = await github.rest.repos.get({ owner, repo });
+                const ok = data.stargazers_count > MIN_STARS;
+                if (!ok) failed = true;
+                rows.push(`| ${full} | ${data.stargazers_count} | ${ok ? '✅' : '❌'} |`);
+              } catch (e) {
+                failed = true;
+                rows.push(`| ${full} | not found | ❌ |`);
+              }
+            }
+
+            const table = ['| Repository | Stars | OK |', '| --- | --- | --- |', ...rows].join('\n');
+            core.summary.addRaw(table).write();
+
+            if (failed) {
+              const marker = '<!-- stars-check -->';
+              const body = `${marker}\nThe project must have more than **${MIN_STARS} stars** on GitHub.\n\n${table}`;
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+              });
+              const prev = comments.find((c) => c.body && c.body.startsWith(marker));
+              if (prev) {
+                await github.rest.issues.updateComment({ owner: context.repo.owner, repo: context.repo.repo, comment_id: prev.id, body });
+              } else {
+                await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
+              }
+              core.setFailed(`Some projects have ${MIN_STARS} stars or fewer.`);
+            }
