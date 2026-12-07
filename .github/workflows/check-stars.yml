@@ -5,7 +5,7 @@ name: Check stars
 # checks out or runs PR code: it only reads the diff through the API.
 # No third-party or marketplace actions are used, only the preinstalled gh CLI.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
     paths:
       - README.md
