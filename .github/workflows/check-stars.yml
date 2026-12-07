@@ -3,6 +3,7 @@ name: Check stars
 # Checks that every repository added in a PR has more than 100 stars.
 # Uses pull_request_target so it can comment on PRs from forks. It never
 # checks out or runs PR code: it only reads the diff through the API.
+# No third-party or marketplace actions are used, only the preinstalled gh CLI.
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, edited]
@@ -16,64 +17,50 @@ permissions:
 jobs:
   stars:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
     steps:
-      - uses: actions/github-script@v7
-        with:
-          script: |
-            const MIN_STARS = 100;
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: context.issue.number,
-              per_page: 100,
-            });
-            const readme = files.find((f) => f.filename === 'README.md');
-            const patch = (readme && readme.patch) || '';
+      - name: Check stars of new projects
+        run: |
+          MIN=100
+          # Bold project links on added lines: - **[name](https://github.com/owner/repo)**
+          repos=$(gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate \
+            --jq '.[] | select(.filename=="README.md") | .patch // ""' \
+            | grep -E '^\+\s*-\s*\*\*\[[^]]+\]\(https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?\)\*\*' \
+            | sed -E 's#.*\(https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/?\)\*\*.*#\1#' \
+            | sort -u || true)
 
-            // Bold project links on added lines: - **[name](https://github.com/owner/repo)**
-            const repos = new Set();
-            for (const line of patch.split('\n')) {
-              if (!line.startsWith('+') || line.startsWith('+++')) continue;
-              const m = line.match(/^\+\s*-\s*\*\*\[[^\]]+\]\(https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)\/?\)\*\*/);
-              if (m) repos.add(`${m[1]}/${m[2]}`);
-            }
+          if [ -z "$repos" ]; then
+            echo "No new projects found in the diff."
+            exit 0
+          fi
 
-            if (repos.size === 0) {
-              core.info('No new projects found in the diff.');
-              return;
-            }
+          table="| Repository | Stars | OK |"$'\n'"| --- | --- | --- |"
+          failed=0
+          for r in $repos; do
+            if stars=$(gh api "repos/$r" --jq .stargazers_count 2>/dev/null); then
+              if [ "$stars" -gt "$MIN" ]; then ok="✅"; else ok="❌"; failed=1; fi
+            else
+              stars="not found"; ok="❌"; failed=1
+            fi
+            table+=$'\n'"| $r | $stars | $ok |"
+          done
 
-            const rows = [];
-            let failed = false;
-            for (const full of repos) {
-              const [owner, repo] = full.split('/');
-              try {
-                const { data } = await github.rest.repos.get({ owner, repo });
-                const ok = data.stargazers_count > MIN_STARS;
-                if (!ok) failed = true;
-                rows.push(`| ${full} | ${data.stargazers_count} | ${ok ? '✅' : '❌'} |`);
-              } catch (e) {
-                failed = true;
-                rows.push(`| ${full} | not found | ❌ |`);
-              }
-            }
+          echo "$table" >> "$GITHUB_STEP_SUMMARY"
+          echo "$table"
 
-            const table = ['| Repository | Stars | OK |', '| --- | --- | --- |', ...rows].join('\n');
-            core.summary.addRaw(table).write();
-
-            if (failed) {
-              const marker = '<!-- stars-check -->';
-              const body = `${marker}\nThe project must have more than **${MIN_STARS} stars** on GitHub.\n\n${table}`;
-              const comments = await github.paginate(github.rest.issues.listComments, {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
-              });
-              const prev = comments.find((c) => c.body && c.body.startsWith(marker));
-              if (prev) {
-                await github.rest.issues.updateComment({ owner: context.repo.owner, repo: context.repo.repo, comment_id: prev.id, body });
-              } else {
-                await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body });
-              }
-              core.setFailed(`Some projects have ${MIN_STARS} stars or fewer.`);
-            }
+          if [ "$failed" = 1 ]; then
+            marker="<!-- stars-check -->"
+            body="$marker"$'\n'"The project must have more than **$MIN stars** on GitHub."$'\n\n'"$table"
+            prev=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --paginate \
+              --jq '.[] | select(.body | startswith("<!-- stars-check -->")) | .id' | head -1)
+            if [ -n "$prev" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$prev" -f body="$body" >/dev/null
+            else
+              gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" >/dev/null
+            fi
+            echo "::error::Some projects have $MIN stars or fewer."
+            exit 1
+          fi
