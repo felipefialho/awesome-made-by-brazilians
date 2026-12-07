@@ -1,12 +1,13 @@
 name: Check stars
 
 # Checks that every repository added in a PR has more than 100 stars.
-# Uses pull_request_target so it can comment on PRs from forks. It never
-# checks out or runs PR code: it only reads the diff through the API.
-# No third-party or marketplace actions are used, only the preinstalled gh CLI.
+# Uses the plain pull_request event: pull_request_target ended in
+# startup_failure in this repo. On PRs from forks the token is read-only, so the
+# PR comment is best-effort; the failing check and the job summary always show
+# the result. No third-party actions are used, only the preinstalled gh CLI.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited]
+  pull_request:
+    types: [opened, synchronize, reopened]
     paths:
       - README.md
 
@@ -57,9 +58,9 @@ jobs:
             prev=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" --paginate \
               --jq '.[] | select(.body | startswith("<!-- stars-check -->")) | .id' | head -1)
             if [ -n "$prev" ]; then
-              gh api -X PATCH "repos/$REPO/issues/comments/$prev" -f body="$body" >/dev/null
+              gh api -X PATCH "repos/$REPO/issues/comments/$prev" -f body="$body" >/dev/null || echo "Could not update the comment (read-only token on fork PRs)."
             else
-              gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" >/dev/null
+              gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" >/dev/null || echo "Could not post the comment (read-only token on fork PRs)."
             fi
             echo "::error::Some projects have $MIN stars or fewer."
             exit 1
