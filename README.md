@@ -879,9 +879,6 @@ Alan de Freitas](https://github.com/alandefreitas)
   ![Stars](https://img.shields.io/github/stars/dynaconf/dynaconf?style=flat-square)
  [![license](https://img.shields.io/github/license/dynaconf/dynaconf.svg)](/LICENSE)
 
-- **[piano](https://github.com/felipefialho/felipefialho)** by [felipefialho](https://github.com/felipefialho)  
-  Test entry, do not merge  
-
 - **[fklearn](https://github.com/nubank/fklearn)** by [Nubank](https://github.com/nubank)  
   fklearn: Functional Machine Learning  
   ![Stars](https://img.shields.io/github/stars/nubank/fklearn?style=flat-square)
