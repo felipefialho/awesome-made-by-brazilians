@@ -1106,3 +1106,5 @@ If you want to add a project to this list, please make sure that:
 ## License
 
 [MIT](/license)
+
+<!-- diagnostic, do not merge -->
