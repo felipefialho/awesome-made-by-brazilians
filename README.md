@@ -617,6 +617,11 @@ Alan de Freitas](https://github.com/alandefreitas)
   ![Stars](https://img.shields.io/github/stars/imteekay/algorithms.svg?style=flat-square)
  [![license](https://img.shields.io/github/license/imteekay/algorithms.svg)](/LICENSE)
 
+- **[BarterScore Engine](https://github.com/barterscoreengine/barterscore)** by [erissontech](https://github.com/erissontech)  
+  A Local-First, zero-dependency library for Collapse Informatics and Off-Grid Economics calculating exact barter parity for survival goods and human services  
+  ![Stars](https://img.shields.io/github/stars/barterscoreengine/barterscore?style=flat-square)
+  [![license](https://img.shields.io/github/license/barterscoreengine/barterscore.svg)](/LICENSE)
+
 - **[Brasil API](https://github.com/filipedeschamps/BrasilAPI)** by [filipedeschamps](https://github.com/filipedeschamps)  
   An API that gives access to resources available on Brazil  
  ![Stars](https://img.shields.io/github/stars/filipedeschamps/BrasilAPI?style=flat-square)  
